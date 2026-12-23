@@ -994,8 +994,8 @@ async function playCard(c, t) {
   if (R.hero === 'yanqing' && cost === 0 && alive().length) { const e = pick(alive()); hitEnemy(e, Math.floor(3 * (e.st.vuln ? 1.5 : 1))); }
   c.free = false;
   if (d.type !== '义') (d.exh ? B.exhaust : B.discard).push(c);
+  BUSY = false; // 先解锁再渲染，否则「结束回合」按钮会停留在禁用态
   render();
-  BUSY = false;
   if (R.hp <= 0) return lose();
   checkWin();
 }
@@ -1350,10 +1350,21 @@ function intentText(e) {
   })[a.t]).join('，');
 }
 function layoutHand() {
-  const h = $('.hand'); if (!h) return; const cs = [...h.children]; const n = cs.length; if (!n) return;
-  const W = h.clientWidth, w = cs[0].offsetWidth; const step = n > 1 ? Math.min(w + 4, (W - w) / (n - 1)) : 0;
-  const total = w + step * (n - 1); const x0 = (W - total) / 2;
-  cs.forEach((c, i) => { const mid = (n - 1) / 2, o = i - mid; c.style.left = (x0 + step * i) + 'px'; c.style.setProperty('--rot', (o * 2.5) + 'deg'); c.style.setProperty('--dy', (Math.abs(o) * Math.abs(o) * 1.6) + 'px'); c.style.zIndex = i + 1; });
+  const h = $('.hand'); if (!h) return; const cs = [...h.children]; const n = cs.length;
+  const M = 12, PAD = 12; // 左右 / 底部安全边距
+  cs.forEach(c => c.style.width = ''); const base = n ? cs[0].offsetWidth : h.clientWidth * .23; // CSS 给出的基准卡宽
+  h.style.height = (base * 1.4 + PAD + 10) + 'px'; // 固定高度，出牌时战场不跳动
+  if (!n) return;
+  const W = h.clientWidth, avail = W - 2 * M, mid = (n - 1) / 2;
+  const rs = n > 1 ? Math.min(2.5, 6 / (n - 1)) : 0;          // 每张旋转角，张数越多扇形越收拢
+  const th = rs * mid * Math.PI / 180;
+  const oh = 1.68 * Math.sin(th) + .5 * (1 - Math.cos(th));   // 外侧卡旋转后单侧外扩（相对卡宽）
+  // 优先不重叠（保证费用与竖排标签可见），放不下再缩卡，最小 58px 后改为重叠
+  let w = Math.min(base, avail / (1 + .97 * (n - 1) + 2 * oh)); w = Math.max(w, Math.min(base, 58));
+  const step = n > 1 ? Math.min(w * 1.04, (avail - w - 2 * oh * w) / (n - 1)) : 0;
+  const total = w + step * (n - 1), x0 = M + (avail - total) / 2;
+  const dyK = n > 1 ? 1.2 : 0, maxDy = dyK * mid * mid;
+  cs.forEach((c, i) => { const o = i - mid; c.style.width = w + 'px'; c.style.left = (x0 + step * i) + 'px'; c.style.bottom = (PAD + maxDy) + 'px'; c.style.setProperty('--rot', (o * rs) + 'deg'); c.style.setProperty('--dy', (o * o * dyK) + 'px'); c.style.zIndex = i + 1; });
 }
 
 /* ---------- 干脆面撕包交互 ---------- */
