@@ -3,7 +3,7 @@ let survey=false,returnTo=null,toastTimer=0,frameJob=0;
 const toast=t=>{let el=document.querySelector('#toast');el.textContent=t;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.textContent='',1800)};
 app.addEventListener('error',ev=>{
  if(ev.target.tagName!=='IMG')return;
- if(ev.target.id==='actor')ev.target.parentNode.innerHTML=card((handCard(B().pick)||DB[B().last]||DB[P().heroId]).id);
+ if(ev.target.id==='actor'&&ev.target.isConnected)ev.target.parentNode.innerHTML=card((DB[ev.target.dataset.hero]||DB[P().heroId]).id);
  else ev.target.remove()
 },true);
 function start(){
@@ -14,50 +14,147 @@ function start(){
 let undoStep=null;
 const reversible={station:'驻寨',relocate:'移防',pass:'放行',flag:'立旗',pay:'付银',rest:'休整',
  upgrade:'升寨',free:'升寨',item:'锦囊',boost:'遥升'};
-function animate(h,lost,then){
- const el=app.querySelector('#actor');
- if(!el)return;
- const duel=app.querySelector('.duel');
- if(h.projectile)duel.insertAdjacentHTML('beforeend','<img class="fly" alt="" src="'+h.projectile+'">');
- if(lost)duel.insertAdjacentHTML('beforeend','<span class="damage">−'+lost+'</span>');
- const guard=duel.querySelector('.guard');
- const defense=[0,500,620,740,870,980].map(time=>{let im=new Image();im.src='assets/guard/'+time+'.webp';return {time,im}});
- let start=performance.now(),idx=0,j=0;
- const frames=h.action.map(([time,src])=>{let im=new Image();im.src=src;return {time,im}});
- function frame(now){
-  if(!el.isConnected)return;
-  while(idx<frames.length-1&&now-start>=frames[idx+1].time)idx++;
-  let im=frames[idx].im;
-  if(im.naturalWidth&&im.src!==el.src)el.src=im.src;
-  if(guard&&lost){
-   while(j<defense.length-1&&now-start>=defense[j+1].time)j++;
-   if(defense[j].im.naturalWidth&&guard.src!==defense[j].im.src)guard.src=defense[j].im.src
-  }
-  if(now-start<1040)frameJob=requestAnimationFrame(frame);
-  else {el.src=frames[0].im.src;then()}
- }
- frameJob=requestAnimationFrame(frame)
+// The turn is already saved before this player starts. It never mutates game state.
+let movie=null;
+const guardTicks=[0,500,620,740,870,980];
+const guardURL=t=>'assets/guard/'+t+'.webp';
+const decoded=new Map();
+function preload(src){
+ if(decoded.has(src))return decoded.get(src);
+ const image=new Image();image.src=src;
+ const ready=image.decode().then(()=>image,()=>{decoded.delete(src);return null});
+ decoded.set(src,ready);
+ if(decoded.size>24)decoded.delete(decoded.keys().next().value);
+ return ready
 }
-function animateLine(steps){
- if(!B()||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const duel=app.querySelector('.duel');
- let i=0;
- function next(){
-  if(!duel.isConnected||i>=steps.length)return;
-  const {h,lost}=steps[i++];
-  duel.querySelectorAll('.damage,.fly').forEach(el=>el.remove());
-  const actor=duel.querySelector('.actor');
-  actor.innerHTML=actorImage(h);
-  placeActor(h);
-  if(h.action?.length)animate(h,lost,next);
-  else{
-   if(lost)duel.insertAdjacentHTML('beforeend','<span class="damage instant">−'+lost+'</span>');
-   setTimeout(next,440)
+function prepare(h,defend){
+ const urls=h.action.map(a=>a[1]);
+ if(!defend)urls.push(...guardTicks.map(guardURL));
+ if(h.projectile)urls.push(h.projectile);
+ return Promise.all(urls.map(preload))
+}
+// Horizontal corrections in 1536px source space, never scale either sprite.
+function stance(h,pose){
+ if(h.id==='likui')return pose===740?-142:pose===500?-75:pose>=650?-100:-80;
+ if(h.id==='luzhishen')return pose===740?-143:pose===500?-115:-120;
+ if(h.id==='chenda')return pose===740?-49:pose===920?-94:-127;
+ return 0
+}
+function poseAt(h,t){
+ let pose=0,guard=0,arrow=null;
+ for(const [tick] of h.action)if(t>=tick)pose=tick;else break;
+ for(const tick of guardTicks)if(t>=tick)guard=tick;
+ const impact=t>=500&&t<580?1:t>=740&&t<820?2:0;
+ // Drawn bow has an arrow baked in. Only launch alongside the empty-string pose.
+ if(h.id==='huarong'){
+  const [start,end,x,y,target]=t<630?[416,500,1156,339,1347]:[714,740,1216,349,1299];
+  if(t>=start&&t<end+52){
+   pose=end;
+   arrow={x:x+(target-x)*Math.min(1,(t-start)/(end-start)),y}
   }
  }
- next()
+ const recoil=t<580?0:t<620?(t-580)/40:t<740?(740-t)/120:
+  t<820?0:t<870?(t-820)/50:t<980?(980-t)/110:0;
+ return {pose,guard,impact,arrow,recoil}
+}
+// Keep both hit cues if a long refresh delay crossed a complete attack window.
+function sampleTime(t,n){
+ if(n===0&&t>=500)return Math.min(t,579);
+ if(n===1&&t>=740)return Math.min(t,819);
+ return t
+}
+function stopMovie(){
+ if(!movie)return;
+ cancelAnimationFrame(frameJob);clearTimeout(movie.timer);movie=null;
+ render()
+}
+function animateLine(steps,before){
+ const duel=app.querySelector('.duel');
+ if(!duel||matchMedia('(prefers-reduced-motion: reduce)').matches)return false;
+ const scene=app.querySelector('.scene'),actor=duel.querySelector('.actor');
+ const guard=duel.querySelector('.guard'),foe=guard||duel.querySelector('.enemyCard');
+ const caption=app.querySelector('.forecast');
+ const token=movie={timer:0};
+ scene.inert=true;
+ app.insertAdjacentHTML('beforeend',btn('fast','跳过演出','skipShow'));
+ const layer=document.createElement('div');layer.className='impactLayer';duel.append(layer);
+ let i=0;
+ const hp=before.hp;
+ let dealt=0;
+ function next(){
+  if(movie!==token)return;
+  if(i===steps.length){stopMovie();return}
+  const {h,lost,remaining,block}=steps[i++];
+  const isActor=!!h.action?.length;
+  layer.replaceChildren();
+  actor.innerHTML=actorImage(h);placeActor(h);
+  if(guard)guard.src=guardURL(0);
+  foe.style.translate='';
+  const traitLine=app.querySelector('.trait');
+  traitLine.textContent=traitLine.textContent.split('　')[0];
+  app.querySelector('.self b').textContent=before.energy-steps.slice(0,i).reduce((sum,x)=>sum+x.h.cost,0)+'/3';
+  caption.textContent=h.name+' · '+h.skill+'　'+i+' / '+steps.length;
+  const length=isActor?1060:460;
+  let start,prior=-1,prevGuard=-1,cues=0,shown=false;
+  const arrow=h.projectile?new Image():null;
+  if(arrow){arrow.src=h.projectile;arrow.className='shotArrow';arrow.hidden=true;layer.append(arrow)}
+  const el=actor.querySelector('img#actor');
+  const missing=()=>{actor.innerHTML=card(h.id)};
+  const art=new Map(h.action||[]);
+  function tick(now){
+   if(movie!==token)return;
+   if(start===undefined)start=now;
+   const elapsed=now-start,t=isActor?sampleTime(elapsed,cues):elapsed;
+   const frame=isActor?poseAt(h,t):{impact:t>=90&&t<200?1:0,recoil:0};
+   const {pose,impact,arrow:flight}=frame;
+   if(el&&prior!==pose){
+    prior=pose;el.src=art.get(pose);
+    el.style.translate=stance(h,pose)/15.36+'% 0';
+    actor.dataset.pose=pose
+   }
+   if(arrow){
+    arrow.hidden=!flight;
+    if(flight){
+     arrow.style.left=(.96+(flight.x-492*.7)*66.954/1536)+'%';
+     arrow.style.top=(flight.y-64*.7)/10.24+'%'
+    }
+   }
+   if(guard&&isActor&&frame.guard!==prevGuard){
+    prevGuard=frame.guard;guard.src=guardURL(prevGuard)
+   }
+   foe.style.translate=(isActor?frame.recoil*2:impact?1:0)+'% 0';
+   if(impact>cues){
+    cues=impact;
+    if(h.id==='wuyong')layer.insertAdjacentHTML('beforeend','<i class="fanTrail"></i>');
+    const [x,y]=({wusong:[[1374,297],[1380,237]],likui:[[1352,329],[1299,348]],luzhishen:[[1334,559],[1303,523]],chenda:[[1316,466],[1378,224]],wuyong:[[1352,319],[1320,305]],huarong:[[1347,339],[1299,349]]})[h.id]?.[impact-1]||[1330,426];
+    layer.insertAdjacentHTML('beforeend','<i class="spark" style="left:'+(.96+x*66.954/1536-2.5)+'%;top:'+(y/10.24-5.6)+'%"></i>');
+    foe.classList.add('struck')
+   }
+   if(!impact)foe.classList.remove('struck');
+   if(!shown&&t>=(isActor?560:90)){
+    shown=true;dealt+=lost;
+    layer.insertAdjacentHTML('beforeend','<span class="hitValue">'+(lost?'−'+lost:block?'挡+'+block:h.play.vuln?'破甲':h.play.smash?'碎甲':'格挡')+'</span>');
+    app.querySelector('.opponent').textContent=(before.defend?'太尉高俅':'守将')+'　血 '+(hp-dealt)+' / '+before.max+'　甲 '+remaining
+   }
+   if(elapsed>=length&&t===elapsed&&(!isActor||cues===2)){
+    foe.classList.remove('struck');next();return
+   }
+   frameJob=requestAnimationFrame(tick)
+  }
+  if(!isActor){frameJob=requestAnimationFrame(tick);return}
+  // Bound cold-start waits, including a failed connection; skip never replays a command.
+  token.timer=setTimeout(()=>{if(movie===token)stopMovie()},6000);
+  prepare(h,before.defend).then(images=>{
+   if(movie!==token)return;
+   clearTimeout(token.timer);
+   if(images.some(x=>!x)){missing();token.timer=setTimeout(next,400);return}
+   frameJob=requestAnimationFrame(tick)
+  })
+ }
+ next();return true
 }
 function dispatch(action){
+ if(movie){if(action==='fast')stopMovie();return}
  let [op,arg]=action.split(':'),i=Number(arg),s=state,played=null,p=s?.player;
  const prior=s&&Object.hasOwn(reversible,op)?encode(s):null;
  const scroll=op==='unpick'||op==='clear'||op==='preview'?app.querySelector('.hand')?.scrollLeft:0;
@@ -156,13 +253,14 @@ function dispatch(action){
   }
   unlock();save()
  }
+ if(played&&animateLine(played,s.battle))return;
  render();
  app.dataset.effect=op;
  if(scroll&&B()&&B().pick<0){const lane=app.querySelector('.hand');if(lane)lane.scrollLeft=scroll}
- if(played&&state.battle)animateLine(played);
+
  if(state?.battle){
   let h=handCard(B().pick)||DB[P().heroId];
-  if(h.action?.length)h.action.forEach(([,url])=>{let im=new Image();im.src=url})
+  if(h.action?.length&&!matchMedia('(prefers-reduced-motion: reduce)').matches)prepare(h,B().defend)
  }
 }
 app.addEventListener('click',e=>{

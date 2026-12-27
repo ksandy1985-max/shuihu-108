@@ -176,10 +176,11 @@ function decision(){
 }
 
 function actorImage(h){
- return h.action?.length?'<img id="actor" src="'+h.action[0][1]+'" alt="'+h.name+'">':card(h.id)
+ return h.action?.length?'<img id="actor" data-hero="'+h.id+'" src="'+h.action[0][1]+'" alt="'+h.name+'">':card(h.id)
 }
 function placeActor(active){
  const actor=app.querySelector('#actor');
+ if(actor)actor.style.translate=stance(active,0)/15.36+'% 0';
  if(actor&&active.anchor)actor.style.transform='translate('+((768-active.anchor[0])/15.36)+'%,'+((991-active.anchor[1])/10.24)+'%)'
 }
 function battle(){
