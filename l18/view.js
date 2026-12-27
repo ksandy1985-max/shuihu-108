@@ -50,8 +50,13 @@ function topBar(title){
 }
 const coords=[[193,368],[120,363],[57,346],[33,294],[32,244],[32,194],[33,144],[34,94],[56,42],[121,29],[195,28],[267,30],[334,42],[355,94],[357,144],[357,194],[357,244],[355,294],[330,346],[264,363],[140,177],[247,159]];
 function map(){
- let path='';for(let n of state.nodes)for(let j of n.next)path+='M'+coords[n.id]+'L'+coords[j];
- let road='<svg viewBox="0 0 390 398" preserveAspectRatio="none"><path d="'+path+'" stroke="#492408" opacity=".85" stroke-width="6"/><path d="'+path+'" stroke="#f9d67b" stroke-dasharray="4 4" stroke-width="3"/></svg>';
+ const point=i=>[coords[i][0]/3.9+'%',coords[i][1]/3.98+'%'];
+ let roads='';
+ for(const n of state.nodes)for(const j of n.next){
+  const [x1,y1]=point(n.id),[x2,y2]=point(j);
+  roads+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'"/>';
+ }
+ const road='<svg aria-hidden="true"><g stroke="#492408" opacity=".85" stroke-width="6">'+roads+'</g><g stroke="#f9d67b" stroke-dasharray="4 4" stroke-width="3">'+roads+'</g></svg>';
  let tiles=state.nodes.map((n,i)=>{
   let [x,y]=coords[i],tag=n.terrain?T[n.terrain]:['厅','关','关','岔','武','面'][['hub','gate1','gate2','fork','drill','noodle'].indexOf(n.kind)];
   const pawn=(P().pos===i?'<i class="me">我</i>':'')+(E().pos===i?'<i class="foe">高</i>':'');
