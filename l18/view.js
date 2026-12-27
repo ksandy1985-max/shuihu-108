@@ -1,0 +1,212 @@
+'use strict';
+const app=document.querySelector('#app');
+const tips={
+ start:['初上梁山','先掷骰，停在空山用手中好汉驻寨。现银加山寨估值就是声望，先满 2800 再回聚义厅。首圈后可遥升一寨。'],
+ build:['立寨生财','好汉驻守后仍可抽出战斗。同一地脉的正式寨越多，估值与买路钱越高。草旗免费，估值为零。'],
+ upgrade:['升寨固守','在自寨花银升至二级或三级，守军满血并增加护甲。完成首圈后每圈还能遥升一次。'],
+ fork:['分水岭择路','北上过两关，首趟赏银 380 两并有金袋。走半山捷径少走六格，单关回厅领 220 两和红袋。'],
+ attack:['踩进敌寨','攻破山寨可免买路钱并夺地。战至一半也可撤兵，留下敌军残血，每圈首次砍血撤兵可折费。'],
+ fight:['先看敌招，再出牌','每轮 3 豪气，先点一张看预计伤害，再点出牌。同脉伤害加五成，破甲另加五成。结束回合敌方才会反击。'],
+ defend:['连寨告急','可亲自出牌击退高俅，也能交给寨主自动据守。守住收买路钱，失守则丢寨。'],
+ bag:['撕面集卡','每包三将一锦囊。选中后收牌，满 20 张时任选一张换掉。草旗不计连寨，优先补军饷够用的好汉。'],
+ lap1:['首圈达成','已开放遥升。掷骰前每圈可付费升一级远处的寨。第二批最迟此时入池，下一圈解锁换袋。'],
+ lap2:['两巡梁山','第三批已全开。每圈撕面后可重抽一次四选一，金袋仍保底金卡。冲到 2800 声望记得赶回聚义厅。']
+};
+let selected='wusong',modal=null,focusId=null,loadData=null,noticeText='',lastAction=null;
+const btn=(act,label,cls='',off=false)=>'<button type="button" data-act="'+act+'" class="'+cls+'" '+(off?'disabled':'')+'>'+label+'</button>';
+const red=(act,label,off)=>btn(act,label,'primary',off);
+const row=(...cells)=>'<div class="row">'+cells.join('')+'</div>';
+const icon=(name,cl='')=>'<img class="icon '+cl+'" src="assets/'+name+'.webp" alt="">';
+const terrainLabel=h=>h.home==='全脉'?h.home:h.home+'脉';
+const badges=(id)=>{let h=DB[id];return h.batch?terrainLabel(h)+' · 第'+h.batch+'批 · '+h.build+'两 · 驻血'+h.garrisonHp:'基础与锦囊 · '+h.cost+'豪气'};
+function detail(id){
+ let h=DB[id];
+ return '<b>'+(h.seat?'第 '+h.seat+' 席 · ':'')+h.name+' · '+h.skill+'</b><p>'+h.cost+'豪气 · '+h.desc+'</p><p>'+badges(id)+'</p>'+(h.batch?'<p>寨主「'+h.chieftainSkill.name+'」'+h.chieftainSkill.desc+'</p>':'')
+}
+function portrait(h){
+ return '<span class="plaque"><i>'+h.title+'</i>'+h.name+'</span>'+(h.portrait?'<img class="picture '+((h.action?.length&&h.portrait===h.action[0][1])?'bodypic':'')+'" src="'+h.portrait+'" alt="">':'')
+}
+function card(id,cls='',match=false){
+ let h=DB[id];
+ return '<span class="card '+cls+(match?' resonance':'')+'">'+portrait(h)+'<img class="frame" src="assets/'+h.tier+'.webp" alt="">'+(h.card?'<img class="frame" src="'+h.card+'" alt="">':'')+
+ '<strong>'+h.name+'</strong><u>'+h.cost+'</u><em>'+h.short+'</em>'+(match?'<small>同脉 +50%</small>':'')+'</span>'
+}
+function picker(){
+ const all=heroes.filter(h=>h.batch===1||PILOTS.includes(h)).sort((a,b)=>(b.id==='linchong'?-1:a.id==='linchong'?1:0));
+ const i=all.findIndex(h=>h.id===selected),h=all[i],left=all[(i+all.length-1)%all.length],right=all[(i+1)%all.length];
+ const saved=restore()||restore('backup')||restore('manual');
+ return '<section class="home"><div class="minihead">'+btn('help','玩法')+'<span>十八好汉　·　长局</span>'+btn('save','存档')+'</div>'+
+ '<header>水浒卡<span>梁 山 干 脆 面</span></header>'+
+ '<div class="gallery">'+btn('pick:'+left.id,card(left.id),'side left')+btn('detail:'+selected,card(selected),'maincard')+btn('pick:'+right.id,card(right.id),'side right')+'</div>'+
+ '<div class="biog"><h2>'+h.title+' · '+h.name+'</h2><b>'+h.skill+'　'+h.cost+'费 · '+h.desc+'</b><p>'+terrainLabel(h)+'　气血 '+h.maxHp+'　建寨 '+h.build+' 两</p></div>'+
+ '<div class="lineup">'+PILOTS.map(a=>btn('pick:'+a.id,a.name,a.id===selected?'chosen':'')).join('')+'</div>'+
+ '<div class="aim">携 520 两与 12 张牌，占山连寨，满 2800 声望回厅</div>'+
+ red('new','选定'+h.name+' · 出征')+
+ (saved?btn('continue','继续'+DB[saved.player.heroId].name+' · 第 '+saved.turn+' 回合'+(saved.winner?'（已结算）':'') ,'resume'):'<div class="footnote">点左右换将　·　点整卡看寨主技　·　自动存档</div>')+
+ '</section>'
+}
+function topBar(title){
+ return '<div class="minihead">'+btn('help','指引')+'<span>'+title+'</span>'+btn('save','存档')+'</div>'
+}
+const coords=[[193,368],[120,363],[57,346],[33,294],[32,244],[32,194],[33,144],[34,94],[56,42],[121,29],[195,28],[267,30],[334,42],[355,94],[357,144],[357,194],[357,244],[355,294],[330,346],[264,363],[140,177],[247,159]];
+function map(){
+ let path='';for(let n of state.nodes)for(let j of n.next)path+='M'+coords[n.id]+'L'+coords[j];
+ let road='<svg viewBox="0 0 390 398" preserveAspectRatio="none"><path d="'+path+'" stroke="#492408" opacity=".85" stroke-width="6"/><path d="'+path+'" stroke="#f9d67b" stroke-dasharray="4 4" stroke-width="3"/></svg>';
+ let tiles=state.nodes.map((n,i)=>{
+  let [x,y]=coords[i],tag=n.terrain?T[n.terrain]:['厅','关','关','岔','武','面'][['hub','gate1','gate2','fork','drill','noodle'].indexOf(n.kind)];
+  const pawn=(P().pos===i?'<i class="me">我</i>':'')+(E().pos===i?'<i class="foe">高</i>':'');
+  const flag=n.owner?'<b class="'+n.owner+'">'+(n.level?'寨'+n.level:'草')+'</b>':'';
+  return '<button data-act="tile:'+i+'" aria-label="'+n.name+'" style="left:'+x/3.9+'%;top:'+y/3.98+'%" class="node '+(n.owner||'')+' '+(P().pos===i?'here':'')+(state.route.includes(i)?' trace':'')+'">'+
+   icon(n.terrain||(i===0?'hub':'stone'))+'<strong>'+tag+'</strong><span>'+n.name+'</span>'+flag+pawn+'</button>'
+ }).join('');
+ return '<div class="map">'+road+tiles+'<div class="labels">↑ 外环　　捷径 →</div><div class="legend">朱旗我寨　蓝旗官寨</div></div>'
+}
+function scoreBar(x,who){
+ let num=score(who),isMe=who==='player';
+ return '<div class="score '+who+'"><h3>'+(isMe?DB[x.heroId].name:'高俅')+' <b>'+num+'</b><small> / 2800</small></h3><div class="bar"><i style="width:'+Math.min(100,num/28)+'%"></i></div>'+icon('silver')+x.silver+'两　'+(isMe?'血 '+x.hp+'/'+x.maxHp:owned(who).length+'寨 · '+x.totalLaps+'圈')+'</div>'
+}
+function goal(){
+ if(score()>=TARGET_PRESTIGE)return '已够 2800 声望 · 走捷径回聚义厅';
+ if(!P().totalLaps)return '占山连寨 · 首圈后开放遥升';
+ return P().totalLaps===1?'再巡一圈 · 开放换袋':'全将入池 · 还差 '+(TARGET_PRESTIGE-score())+' 声望'
+}
+function board(){
+ let p=P(),a=state.phase,remote=p.order&&owned('player').some(n=>n.level<3&&p.silver>=UPGRADE_COSTS[n.level]);
+ const seal=(v,name)=>'<span class="'+(v?'stamp':'')+'">'+name+(v?'印':'关')+'</span>';
+ const play=a==='ready'?red('roll','掷骰巡山'):a==='ai'?red('ai','高俅行动'):red('prompt','继续决策');
+ return '<section class="board">'+topBar('第 '+state.turn+' 回 · '+goal())+
+ '<div class="scores">'+scoreBar(p,'player')+scoreBar(E(),'enemy')+'</div>'+
+ '<div class="route">'+p.totalLaps+'圈 '+seal(p.gate2,'北')+seal(p.gate1,'东')+icon('horse')+'甲马 '+p.jiama+'　折费 '+p.cut+'　碎片 '+p.shards+'/2</div>'+
+ map()+'<button data-act="log" class="log">'+state.log[0]+' ›</button>'+
+ '<div class="dash">'+btn('deck','牌组 '+p.master.length)+btn('atlas','图鉴 '+p.album.length)+btn('hand','手牌 '+p.hand.length,'jade')+play+'</div>'+
+ '<div class="sub">'+btn('inventory','锦囊'+(state.tactic?'·已用':' '+p.hand.filter(i=>items.includes(p.master[i])).length))+btn('estate','山寨 '+owned('player').length)+btn('order',p.totalLaps?'遥升 '+Number(p.order):'首圈开遥升',remote?'lit':'')+btn('log','军报')+'</div></section>'
+}
+function nodeInfo(n){
+ const special={fork:'西北上大圈，东折半山捷径。离开这里时选择路线。',hub:'声望达 2800 回厅即胜。双印外圈赏 380 / 520 / 680 两，单印内圈赏 220 两。',drill:'停在校场，可免费升寨或撕面。',noodle:'途经免费领一包红袋，选完继续走。',gate1:'东路引，途经盖印并回 8 血。',gate2:'北路引，途经盖印并得 1 枚甲马。'};
+ if(n.kind!=='land')return '<p>'+special[n.kind]+'</p>';
+ let owned=n.owner;
+ return '<p>'+T[n.terrain]+'脉 · '+(!owned?'空山，到此可建寨':(owned==='player'?'我方':'高俅')+' · '+n.garrisonName+' · '+n.level+'级')+'</p>'+
+ (owned?'<p>气血 '+n.hp+'/'+n.maxHp+'　护甲 '+n.armor+'</p><p>连寨 ×'+(n.level?getChainMultiplier(n.owner,n.terrain):1)+'　估值 '+getTileValuation(n)+'　买路钱 '+getTileToll(n)+'两</p>'+
+ (n.level?'<p>'+n.chieftainTrait.name+' · '+n.chieftainTrait.desc+'</p>':'<p>草旗不计连寨。高俅踩中即拔。</p>'):'<p>我方同脉 '+getChainCount('player',n.terrain)+' 座 · 一寨估值 '+(n.terrain==='fort'?188:150)+'</p>')
+}
+function panel(title,body,footer='',cls=''){
+ return '<div class="veil"><article role="dialog" aria-label="'+title+'" class="'+cls+'"><h2>'+title+'</h2><div class="scroll">'+body+'</div>'+footer+'</article></div>'
+}
+const back=()=>btn('close','返回','wide');
+function upgradeList(free){
+ return owned('player').filter(n=>n.level<3).map(n=>btn((free?'free:':'boost:')+n.id,n.name+'　'+n.level+' → '+(n.level+1)+' 级　'+(free?'免费':UPGRADE_COSTS[n.level]+' 两'),'wide',!free&&P().silver<UPGRADE_COSTS[n.level])).join('')
+}
+function landing(n){
+ let info=nodeInfo(n);
+ if(n.owner==='enemy')return panel('官军拦路 · '+n.name,info+'<p>攻克免买路钱，撤兵保留残血。</p>',row(btn('pay','付 '+getTileToll(n)+' 两'),red('attack','发起攻山')));
+ if(n.level)return panel('我寨 · '+n.name,info+'<p>现银 '+P().silver+' 两</p>',row(btn('rest','休整回 8 血'),n.level<3?red('upgrade','升寨 '+UPGRADE_COSTS[n.level]+' 两',P().silver<UPGRADE_COSTS[n.level]):''));
+ let list=P().hand.map((_,i)=>{
+  const h=handCard(i);if(!h.batch)return '';
+  const old=posting(h.id);
+  return btn('station:'+i,card(h.id)+'<span><b>'+h.name+' · '+terrainLabel(h)+'　'+h.build+' 两</b><br>驻血 '+calcGarrisonStatsV31(h.id,n.terrain,1).maxHp+' · '+(old?'从'+old.name+'移防':h.chieftainSkill.name)+'<br>'+h.chieftainSkill.desc+'</span>','offer',P().silver<h.build)
+ }).join('');
+ return panel('驻守'+n.name+' · '+T[n.terrain]+'脉','<p>现银 '+P().silver+' 两 · 轻点好汉驻寨</p>'+(list||'<p>手中暂无好汉，下回合换手。</p>'),row(btn('pass','放行'),!n.owner?btn('flag','立草旗 · 0两','jade'):'' ))
+}
+function destination(k){
+ const dest=i=>N(simulatePath(P().pos,k,i).endId).name;
+ return [...new Set([dest(false),dest(true)])].join(' / ')
+}
+function decision(){
+ let s=state,p=P(),n=at();
+ switch(s.phase){
+  case 'dice':return panel('掷出 '+s.die+' 点','<div class="die">'+s.die+'</div><p>甲马 '+p.jiama+' 枚 · 增减一步耗一枚</p>'+
+    [0,-1,1].filter(d=>s.die+d>0).map(d=>btn('go:'+d,(d?'甲马 '+(d>0?'+1':'−1'):'原步')+'　走 '+(s.die+d)+' 步 · '+destination(s.die+d),'wide '+(!d?'primary':''),!!d&&!p.jiama)).join(''),btn('survey','查看沙盘','wide'));
+  case 'fork':return panel('分水岭 · 余 '+s.steps+' 步','<p>走北路打双印，走捷径省六格。</p>'+red('outer','外环 · '+OUTER_LAP_REWARDS[Math.min(2,p.outerLaps)]+' 两 + 金袋')+'<p>经金沙滩关，落在'+N(simulatePath(5,s.steps,false).endId).name+'</p>'+btn('inner','捷径 · 220 两 + 红袋','wide jade')+'<p>经半山脆面，落在'+N(simulatePath(5,s.steps,true).endId).name+'</p>',btn('survey','查看沙盘','wide'));
+  case 'land':return landing(n);
+  case 'move':{const o=N(s.move.old);return panel('确认移防','<p>'+o.garrisonName+'从'+o.name+'移至'+n.name+'。</p><p>旧寨从 '+o.level+' 级降为草旗，估值 '+getTileValuation(o)+' 归零，连寨可能中断。</p>',row(btn('cancelMove','不移防'),red('relocate','确认移防')))}
+  case 'drill':return panel('演武校场','<p>免费升一级，或取一包红袋。</p>'+upgradeList(true),red('drill','撕开红袋'));
+  case 'lap':{let {outer,reward,bonus}=s.lap;return panel('巡山第 '+p.totalLaps+' 圈 · 已入账','<h3>'+(outer?'双印外圈':'东印内圈')+'　赏银 +'+reward+' 两</h3><p>寨息及分红另计 +'+bonus+' 两</p><p>回 '+RULES.lapHeal[+outer]+' 血 · 折费重置'+(outer?' · 甲马 +1':'')+'</p><p>第 '+s.batch+' 批已开，余 '+s.steps+' 步。</p>',red('lapBag','领取'+(outer?'天罡金袋':'五香红袋')))}
+  case 'defend':{let t=N(E().pos);return panel('高俅拆链 · '+t.name,nodeInfo(t)+'<p>亲征时寨主每轮助阵，守住收买路钱。自动据守看驻血、护甲和寨主技，失守丢寨。</p>',row(btn('auto','自动据守'),red('defense','亲自迎战')))}
+  case 'result':return panel(s.notice.title,'<p>'+s.notice.text+'</p>',red('after',s.notice.bonus?'领金袋':'回沙盘'));
+  case 'retreat':return panel('确认收兵',B().defend?'<p>放弃防守，此寨归高俅。</p>':'<p>敌将保留 '+B().hp+' 血、'+B().armor+' 甲。</p><p>'+(discount()?'消耗本圈折费，原价 '+B().fee+' 两。':'')+'需交 '+due()+' 两。</p>',row(btn('cancelRetreat','继续打'),red('leave','确认撤兵')));
+  case 'replace':return panel('满编 · 汰换旧牌','<p>新牌 '+DB[s.pack.cards[s.pack.selected]].name+'，选一张旧牌替换。</p><div class="replace">'+p.master.map((id,i)=>btn('replace:'+i,(i+1)+' '+DB[id].name)).join('')+'</div>',btn('backPack','重选新牌','wide'));
+  default:return ''
+ }
+}
+
+function battle(){
+ let b=B(),n=N(b.id),p=P(),h=handCard(b.pick),a=h?plan(h):null,f=forecast(),active=h||DB[b.last]||DB[p.heroId];
+ const hint=a?'<b>'+h.skill+' · '+h.cost+' 费'+(a.match?' · 同脉+50%':'')+'</b>　预计扣血 '+a.lost+'，余甲 '+a.remaining+'<br>'+h.desc:'<b>'+b.info+'</b><br>手牌 '+p.hand.length+' · 抽 '+p.draw.length+' · 弃 '+p.discard.length+' · 轻点预览';
+ return '<section class="battle">'+topBar((b.defend?'护寨':'攻山')+' · '+n.name+'〔'+T[n.terrain]+'〕第 '+b.round+' 轮')+
+ '<div class="opponent"><b>'+(b.defend?'太尉高俅':n.garrisonName)+'</b>　血 '+b.hp+'/'+b.max+'　甲 '+b.armor+'　破甲 '+b.vuln+'</div>'+
+ '<div class="moves">'+moves().map((m,i)=>'<span class="'+(moveIndex()===i?'chosen':'')+'">'+m.label.split(/[+ ]/)[0]+'<br>'+m.dmg+'伤'+(m.armor?' +'+m.armor+'甲':'')+(m.heal?' +'+m.heal+'血':'')+'</span>').join('')+'</div>'+
+ '<div class="trait">'+trait().name+' · '+trait().desc+'　预计失血 '+f.taken+'</div>'+
+ '<div class="arena"><div class="duel"><div class="actor">'+(active.action?.length?'<img id="actor" src="'+active.action[0][1]+'" alt="'+active.name+'">':card(active.id))+'</div>'+
+ (b.defend?'<div class="enemyCard"><img class="picture" src="assets/gaoqiu.jpeg" alt="高俅"><img class="frame" src="assets/boss.webp" alt=""><b>太尉高俅</b><em>殿 帅 府</em></div>':'<img class="guard" src="assets/guard/0.webp" alt="官军守将">')+'</div></div>'+
+ '<div class="self">'+DB[p.heroId].name+'　血 '+p.hp+'/'+p.maxHp+'　挡 '+b.block+'　豪气 <b>'+b.energy+'/3</b>'+(b.force?'　同脉':'')+(b.weak?'　断粮':'')+'</div>'+
+ '<div class="forecast">'+hint+'</div>'+
+ '<div class="hand">'+p.hand.map((slot,i)=>btn('preview:'+i,card(p.master[slot],'',plan(handCard(i)).match),b.pick===i?'chosen':'')).join('')+'</div>'+
+ '<div class="battlefoot">'+btn('retreat','撤兵')+red('play',h?(h.cost>b.energy?'豪气不足':'出牌 · '+h.name):'先选手牌',!h||b.energy<h.cost)+btn('end','结束回合','jade')+'</div></section>'
+}
+function bag(){
+ let q=state.pack,id=q.cards[q.selected],h=DB[id],gold=q.gold;
+ return '<section class="bag">'+topBar(q.source+' · '+P().master.length+'/20')+'<h1>'+(gold?'天罡金袋':'五香红袋')+'</h1>'+
+ (state.phase==='bag'?'<div class="wrapper"><span>梁 山</span>干脆面<b>水浒卡</b><i>'+(gold?'金 卡 必 出':'三 将 一 计')+'</i></div><p>好汉第 '+state.batch+' 批 · 四选一入牌组</p>'+red('tear','撕开干脆面'):
+ '<div class="four">'+q.cards.map((id,i)=>btn('choose:'+i,card(id)+'<sub>'+(DB[id].batch?terrainLabel(DB[id])+' · 第'+DB[id].batch+'批':'双用锦囊')+'</sub>',i===q.selected?'chosen':'')).join('')+'</div>'+
+ '<div class="forecast">'+(h?'<b>'+h.skill+'</b> · '+h.desc+'<br>'+badges(id):'三将一计，点选查看详情<br>'+(gold?'本袋保底一位金卡好汉':'确认后加入牌组'))+'</div>'+
+ row(P().redraw?btn('redraw','换袋 ×1'):'',red('claim',P().master.length===20?'选择汰换':'收入牌组',!h)))+
+ '</section>'
+}
+function over(){
+ let won=state.winner==='player',x=computeTotalPrestige('player');
+ return '<section class="end">'+topBar('第 '+state.turn+' 回 · '+P().totalLaps+' 圈')+'<h1>'+(won?'聚义梁山':'兵败梁山')+'</h1>'+card(P().heroId)+
+ '<div class="biog"><h2>'+(won?'你先回到聚义厅':'高俅率先回厅')+'</h2><p>我方 '+x.total+' 声望 · 高俅 '+score('enemy')+' 声望</p><p>现银 '+x.cash+' 两　山寨 '+x.landSum+'　牌组 '+P().master.length+' 张</p></div>'+row(btn('log','回看军报'),red('restart','再战一局'))+'</section>'
+}
+function listCards(ids,mode){
+ return '<div class="listcards">'+ids.map((id,i)=>btn('detail:'+id,card(id)+'<sub>'+(mode==='atlas'?(P().album.includes(id)?'已收录':DB[id].batch<=state.batch?'可招募':'第'+DB[id].batch+'批'):DB[id].name)+'</sub>')).join('')+'</div>'
+}
+function slotTitle(s){return DB[s.player.heroId].name+' · 第'+s.turn+'回 · '+(s.winner?'已结算':s.battle?'战斗中':s.pack?'开包中':'巡山中')}
+function savePanel(){
+ let auto=restore(),manual=restore('manual'),backup=restore('backup');
+ return panel('梁山军情匣','<p>'+(volatile?'浏览器限制储存，请导出存档码。':auto?'自动 · '+slotTitle(auto):read()?'自动档损坏，请选备份或导入。':'尚无自动存档')+'</p>'+
+ (state?row(red('manual','手动存档'),btn('restart','重开')):'')+
+ (manual?btn('load:manual','读取手动 · '+slotTitle(manual),'wide'):'')+
+ (backup?btn('load:backup','上次备份 · '+slotTitle(backup),'wide'):'')+
+ '<p>跨设备续玩 · 复制整段或粘贴存档码</p><textarea id="code" aria-label="离线存档码" spellcheck="false">'+(state?encode(state):auto?encode(auto):'')+'</textarea>'+
+ row(btn('copy','复制'),btn('import','导入','jade'))+'<p id="feedback">'+noticeText+'</p>',back())
+}
+function overlay(){
+ let p=state?.player;
+ switch(modal){
+  case 'save':return savePanel();
+  case 'confirmLoad':return panel('确认读档','<p>'+slotTitle(loadData)+'</p><p>将替换当前自动档，手动档仍保留。</p>',row(btn('save','取消'),red('accept','确认读档')));
+  case 'confirmNew':return panel('确认出征','<p>将覆盖自动存档，手动档仍保留。</p>',row(btn('close','取消'),red('begin','另起一局')));
+  case 'restart':return panel('重新选将','<p>返回选将，确认新出征时才会替换自动存档。</p>',row(btn('close','取消'),red('home','重新选将')));
+  case 'replaceConfirm':return panel('确认汰换','<p>第 '+(+focusId+1)+' 张 '+DB[p.master[focusId]].name+' 换成 '+DB[state.pack.cards[state.pack.selected]].name+'？</p>',row(btn('close','取消'),red('swap','确认换牌')));
+  case 'help':return panel('巡山指引','<h3>满 2800 声望回聚义厅</h3><p>声望 = 现银 + 名下山寨估值。双方均需回厅，无回合上限。</p>'+
+   '<p>外圈 380 → 520 → 680 两封顶，内圈 220 两。北关得甲马，东关回血。寨息另算，途经脆面另领补给。</p><p>同脉 1 / 2 / 3 / 4 寨，估值和买路钱 ×1 / 1.3 / 1.6 / 2。草旗不算。</p><p>第二批 900 声望或 1 圈，第三批 1800 或 2 圈。</p>'+
+   Object.values(tips).map(([k,v])=>'<h3>'+k+'</h3><p>'+v+'</p>').join(''),row(state?btn('replay','重启引导'):'',red('close','知道了')));
+  case 'detail':return panel('好汉与锦囊',card(focusId,'big')+detail(focusId),back());
+  case 'deck':case 'atlas':case 'hand':return panel(({deck:'随身牌组',atlas:'好汉谱',hand:'当前手牌'})[modal],
+    (modal==='atlas'?'<p>已收录 '+p.album.length+'/18 · 第 '+state.batch+' 批开放</p>':'<p>手牌 '+p.hand.length+' · 抽牌 '+p.draw.length+' · 弃牌 '+p.discard.length+'</p>')+
+    listCards(modal==='atlas'?heroIds:modal==='hand'?p.hand.map(i=>p.master[i]):p.master,modal),back());
+  case 'log':return panel('巡山军报','<p>我方 '+score()+' · 高俅 '+score('enemy')+'　已开第 '+state.batch+' 批</p>'+state.log.map(x=>'<p>'+x+'</p>').join(''),back());
+  case 'tile':return panel(N(focusId).name,nodeInfo(N(focusId)),back());
+  case 'order':return panel('遥升军令',!p.order?'<p>首圈后每圈一次。'+(p.totalLaps?'本圈已用。':'尚未开放。')+'</p>':state.phase!=='ready'?'<p>请在掷骰前使用。</p>':'<p>付费遥升一座山寨，现银 '+p.silver+' 两。</p>'+(upgradeList(false)||'<p>暂无可升的正式寨。</p>'),back());
+  case 'estate':return panel('梁山地契','<p>山寨估值 '+computeTotalPrestige('player').landSum+'　外圈 '+p.outerLaps+' 次</p>'+ (state.nodes.filter(n=>n.owner==='player').map(n=>'<h3>'+n.name+'</h3>'+nodeInfo(n)).join('')||'<p>还没有山寨，掷骰前进吧。</p>'),back());
+  case 'inventory':return panel('阵前锦囊','<p>每回合掷骰前可用一张，战斗另计。</p>'+
+    (p.hand.map((_,i)=>{let h=handCard(i),t=target();return items.includes(h.id)?btn('item:'+i,card(h.id)+'<span>'+ (h.id==='jieliang'?'截粮 · 取高俅现银 22%，保底 40 两':t?'夜袭'+t.name+' · 烧 30% 血，碎全甲':'暂无敌寨')+'</span>','offer',state.tactic||state.phase!=='ready'||h.id==='yexi'&&!t):''}).join('')||'<p>手中没有截粮或夜袭，撕面时可以补充。</p>'),back());
+  default:return ''
+ }
+}
+function render(){
+ const s=state;
+ let game=!s?picker():s.winner?over():s.battle?battle():s.pack&&s.phase!=='replace'?bag():board();
+ let popup=overlay();
+ if(!popup&&s?.guide){let [title,body]=tips[s.guide];popup=panel(title,'<p>'+body+'</p>',row(btn('skip','跳过引导'),red('got','明白了')))}
+ if(!popup&&s&&!survey)popup=decision();
+ app.innerHTML='<div class="scene" '+(popup?'inert':'')+'>'+game+'</div>'+popup+
+ (popup&&!modal&&s?btn('save','存档','quickSave'):'');
+ if(Bsafe()){
+  const actor=app.querySelector('#actor');
+  const active=handCard(B().pick)||DB[B().last]||DB[P().heroId];
+  if(actor&&active.anchor)actor.style.transform='translate('+((768-active.anchor[0])/15.36)+'%,'+((991-active.anchor[1])/10.24)+'%)'
+ }
+ if(Bsafe()&&B().pick>=0){let el=app.querySelector('.hand .chosen');if(el){let lane=el.parentElement;lane.scrollLeft=el.offsetLeft-lane.clientWidth/2+el.clientWidth/2}}
+}
+function Bsafe(){return state?.battle}
