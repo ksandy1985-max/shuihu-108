@@ -90,3 +90,39 @@ function afterBattle(){
  let q=state.notice;state.notice=null;
  if(q.defend)nextTurn();else if(q.bonus)pack(true,'夺寨碎片','ai');else finish()
 }
+
+// Draft indices always refer to the original hand. Resolve by deck slot after each draw.
+// A single pick from an older save is a valid one-card draft.
+function draft(b=B()){
+ return b.line|| (b.pick<0?[]:[b.pick])
+}
+function rehearse(line){
+ const original=state,slots=P().hand.slice(),steps=[];
+ if(!line.length||line.length>3||new Set(line).size!==line.length)return null;
+ try{
+  // The regular resolver mutates state, including draw order and RNG. Never expose the copy
+  // to render/save until the whole sequence is valid and explicitly committed.
+  state=JSON.parse(JSON.stringify(original));
+  const b=B();
+  delete b.line;
+  for(const i of line){
+   if(!B()||!Number.isInteger(i)||i<0||i>=slots.length)return null;
+   const pos=P().hand.indexOf(slots[i]),h=handCard(pos);
+   if(!h||h.cost>b.energy)return null;
+   const effect=plan(h);
+   steps.push({h,...effect});
+   b.pick=pos;play()
+  }
+  const lost=original.battle.hp-b.hp;
+  if(steps.length>1&&B())b.info=steps.map(x=>x.h.name).join('、')+' · 扣血 '+lost+' · 格挡 '+b.block;
+  return {next:state,steps,lost,energy:b.energy,armor:b.armor,block:b.block,hp:b.hp,
+    counter:B()?forecast().taken:0,draw:steps.reduce((n,x)=>n+x.draw,0)}
+ }finally{state=original}
+}
+function setDraft(line){
+ const b=B();
+ if(line.length&&!rehearse(line))return false;
+ b.pick=line.length?line[line.length-1]:-1;
+ if(line.length>1)b.line=line;else delete b.line;
+ return true
+}

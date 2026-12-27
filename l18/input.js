@@ -9,8 +9,14 @@ app.addEventListener('error',ev=>{
 function start(){
  begin(selected,crypto.getRandomValues(new Uint32Array(1))[0]);modal=null;survey=false
 }
-function animate(h,lost){
- let el=app.querySelector('#actor');if(!el||!h.action?.length||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+// Keep one reversible board action in memory. Never roll back a roll, revealed bag,
+// enemy turn, committed attack or loaded save.
+let undoStep=null;
+const reversible={station:'驻寨',relocate:'移防',pass:'放行',flag:'立旗',pay:'付银',rest:'休整',
+ upgrade:'升寨',free:'升寨',item:'锦囊',boost:'遥升'};
+function animate(h,lost,then){
+ const el=app.querySelector('#actor');
+ if(!el)return;
  const duel=app.querySelector('.duel');
  if(h.projectile)duel.insertAdjacentHTML('beforeend','<img class="fly" alt="" src="'+h.projectile+'">');
  if(lost)duel.insertAdjacentHTML('beforeend','<span class="damage">−'+lost+'</span>');
@@ -28,12 +34,33 @@ function animate(h,lost){
    if(defense[j].im.naturalWidth&&guard.src!==defense[j].im.src)guard.src=defense[j].im.src
   }
   if(now-start<1040)frameJob=requestAnimationFrame(frame);
-  else el.src=frames[0].im.src
+  else {el.src=frames[0].im.src;then()}
  }
  frameJob=requestAnimationFrame(frame)
 }
+function animateLine(steps){
+ if(!B()||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const duel=app.querySelector('.duel');
+ let i=0;
+ function next(){
+  if(!duel.isConnected||i>=steps.length)return;
+  const {h,lost}=steps[i++];
+  duel.querySelectorAll('.damage,.fly').forEach(el=>el.remove());
+  const actor=duel.querySelector('.actor');
+  actor.innerHTML=actorImage(h);
+  placeActor(h);
+  if(h.action?.length)animate(h,lost,next);
+  else{
+   if(lost)duel.insertAdjacentHTML('beforeend','<span class="damage instant">−'+lost+'</span>');
+   setTimeout(next,440)
+  }
+ }
+ next()
+}
 function dispatch(action){
- let [op,arg]=action.split(':'),i=Number(arg),s=state,played=null,lost=0,p=s?.player;
+ let [op,arg]=action.split(':'),i=Number(arg),s=state,played=null,p=s?.player;
+ const prior=s&&Object.hasOwn(reversible,op)?encode(s):null;
+ const scroll=op==='unpick'||op==='clear'||op==='preview'?app.querySelector('.hand')?.scrollLeft:0;
  cancelAnimationFrame(frameJob);
  switch(op){
   case 'pick':selected=arg;break;
@@ -58,8 +85,14 @@ function dispatch(action){
   }
   case 'accept':state=loadData;loadData=null;modal=null;survey=false;break;
   case 'close':modal=modal==='detail'?returnTo:null;returnTo=null;break;
-  case 'got':case 'skip':s.skip=op==='skip';s.guide=null;break;
-  case 'replay':s.skip=false;s.seen=[];s.guide=null;guide(s.battle?'fight':s.pack?'bag':'start');modal=null;break;
+  case 'got':case 'skip':s.skip=op==='skip';s.guide=null;modal=null;break;
+  case 'more':case 'manualGuide':case 'confirmRedraw':modal=op;break;
+  case 'undo':
+   if(!undoStep||!['ready','ai'].includes(s.phase))return;
+   state=decode(undoStep.before);state.skip=s.skip;state.lessons=s.lessons;
+   if(state.lessons||state.skip)state.guide=null;
+   undoStep=null;modal=null;survey=false;break;
+  case 'replay':s.lessons=1;s.skip=false;s.seen=[];s.guide=null;modal=null;break;
   case 'survey':survey=true;break;
   case 'prompt':survey=false;break;
   case 'item':tactic(i);modal=null;break;
@@ -79,8 +112,8 @@ function dispatch(action){
   case 'drill':pack(false,'演武校场','ai');break;
   case 'lapBag':pack(s.lap.outer,'巡山赏赐','walk');break;
   case 'tear':s.phase='choose';break;
-  case 'redraw':p.redraw=false;s.pack.cards=choices(s.pack.gold);s.pack.selected=-1;break;
-  case 'choose':s.pack.selected=i;break;
+  case 'redraw':if(!p.redraw||s.phase!=='choose')return;modal=null;p.redraw=false;s.pack.cards=choices(s.pack.gold);s.pack.selected=-1;break;
+  case 'choose':s.phase='choose';s.pack.selected=s.pack.selected===i?-1:i;break;
   case 'claim':claim();break;
   case 'replace':focusId=i;modal='replaceConfirm';break;
   case 'swap':claim(focusId);modal=null;break;
@@ -88,15 +121,33 @@ function dispatch(action){
   case 'ai':ai();break;
   case 'auto':autoGuard();break;
   case 'attack':case 'defense':fight(op==='defense');break;
-  case 'preview':B().pick=B().pick===i?-1:i;break;
-  case 'play':played=handCard(B().pick);lost=plan(played).lost;play();break;
-  case 'end':counter();break;
+  case 'unfight':
+   if(!B()||B().played||B().round!==1||draft().length)return;
+   s.phase=B().defend?'defend':'land';s.battle=null;break;
+  case 'preview':{
+   const line=draft();
+   if(!setDraft(line.includes(i)?line.filter(k=>k!==i):[...line,i])){
+    toast(line.length&&rehearse(line)?.hp===0?'已能取胜，可确认或撤一步':'豪气不足，请换牌或撤一步');return
+   }
+   break
+  }
+  case 'unpick':setDraft(draft().slice(0,-1));break;
+  case 'clear':setDraft([]);break;
+  case 'play':{
+   if(!B()||s.phase!=='fight')return;
+   const run=rehearse(draft());
+   if(!run)return;
+   state=run.next;played=run.steps;break
+  }
+  case 'end':if(draft().length)return;counter();break;
   case 'retreat':s.phase='retreat';break;
   case 'cancelRetreat':s.phase='fight';break;
   case 'leave':settle(false);break;
   case 'after':afterBattle();break;
   default:return
  }
+ if(prior)undoStep=['ai','ready'].includes(state.phase)?{before:prior,label:reversible[op]}:null;
+ if(['new','begin','continue','accept','home','ai','roll','go','attack','defense','play'].includes(op))undoStep=null;
  if(state){
   if(op==='continue'||op==='accept'){
    modal=state.ui?.page||null;focusId=state.ui?.id??null;returnTo=state.ui?.back||null;survey=false
@@ -106,7 +157,9 @@ function dispatch(action){
   unlock();save()
  }
  render();
- if(played)animate(played,lost);
+ app.dataset.effect=op;
+ if(scroll&&B()&&B().pick<0){const lane=app.querySelector('.hand');if(lane)lane.scrollLeft=scroll}
+ if(played&&state.battle)animateLine(played);
  if(state?.battle){
   let h=handCard(B().pick)||DB[P().heroId];
   if(h.action?.length)h.action.forEach(([,url])=>{let im=new Image();im.src=url})
@@ -117,8 +170,12 @@ app.addEventListener('click',e=>{
  if(!b||b.disabled||!b.isConnected||b.closest('[inert]'))return;
  const now=performance.now();
  // Guard against both a repeated press and a new button appearing under a finger.
- if(lastAction&&now-lastAction.time<310&&e.detail>0&&
-  (b.dataset.act===lastAction.act||Math.hypot(e.clientX-lastAction.x,e.clientY-lastAction.y)<30))return;
+ if(lastAction&&e.detail>0){
+  const gap=now-lastAction.time;
+  const repeat=b.dataset.act===lastAction.act;
+  const underFinger=Math.hypot(e.clientX-lastAction.x,e.clientY-lastAction.y)<30;
+  if((repeat&&gap<265)||(underFinger&&gap<310))return
+ }
  lastAction={time:now,x:e.clientX,y:e.clientY,act:b.dataset.act};
  dispatch(b.dataset.act)
 });

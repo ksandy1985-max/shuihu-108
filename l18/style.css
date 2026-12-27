@@ -99,3 +99,58 @@ textarea{width:97%;height:90px;font:13px/1.2 monospace;border:1px solid #9a6839;
 @media(max-height:790px){
  .listcards:has(>button:nth-child(12):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* Newcomer trail, inline action receipts and card order. */
+.lessonRail,.news,.coach,.course div,.cue{display:flex;align-items:center;justify-content:center}
+.lessonRail{gap:12px;height:40px;flex:none;font-size:14px;color:#ffe7af;letter-spacing:1px;background:#240c04b0;border-top:1px solid #f0bd6b61}
+.lessonRail b{font-size:13px;letter-spacing:2px;border:1px solid #f0bc6a;background:#96251c;border-radius:4px;padding:1px 5px}
+.lessonRail i{width:7px;height:7px;border:solid #dda759;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.coach{min-height:56px;padding:8px 16px;line-height:1.4;color:#ffdfa7;font-size:15px;text-shadow:0 1px #2b0800;background:linear-gradient(90deg,transparent,#230902ee,transparent)}
+.first{gap:6px;padding:0 12px 5px}.first button{min-height:48px;font-size:16px}.first button.primary{font-size:22px}
+.first button.restore{color:#ffedb9}.first:has(.restore) button{font-size:14px}.first:has(.restore) button.primary{font-size:19px}
+.lessonRail .complete{color:#f6c568}
+.board .coach button{flex:none;margin-left:8px}
+.forecast .trail{color:#852212;white-space:nowrap;font-size:clamp(12px,3.5cqw,15px)}
+@media(max-height:720px){.battle .self{font-size:14px}.battle .trait{font-size:12px}.battle .forecast{font-size:13px}}
+
+.news{gap:3px;padding:0 8px;flex:none;min-height:41px}.news .log{min-width:0;flex:1;margin:0}
+.restore{color:#ffe39b;border-image-width:14px;padding-inline:10px;font-size:14px;white-space:nowrap}
+.cue,.course div{background:#bc702418;border-block:1px solid #9c5c284d;color:#741f10;padding:7px 5px}
+.course div{justify-content:space-between;padding:12px;margin:6px 0;border:1px solid #8e5b414d;border-radius:5px}
+.course .current{color:#fff1cd;background:linear-gradient(#a12b1d,#7b1e11);box-shadow:inset 0 0 0 2px #f5c0686b}
+.course small{min-width:45px}.fine{font-size:13px;color:#775037}
+.step.primary{font-size:18px}.step{font-size:15px;min-height:48px}
+.novice .card{width:57px}.novice{padding-inline:12px}.novice::after{content:'›';margin-left:auto;font-size:24px;color:#943915}
+.supplies .supplyList{display:grid;gap:6px;width:94%;margin:auto}
+.supplies .offer{margin:0;padding:7px 12px;background:linear-gradient(110deg,#ffedc5,#e0b780);border:2px solid #875125;box-shadow:0 2px 7px #1e0502ab}
+.supplies .offer b{font-size:16px}.supplies .offer .card{width:min(16vw,9.5dvh)}
+.supplies .offer>i{font-size:13px;font-style:normal;flex:none;margin-left:auto;color:#713312}
+.supplies .chosen{border-color:#ffe482;box-shadow:0 0 0 2px #9c210f,inset 0 0 0 2px #9c210f,0 0 13px #f4ac34ab}
+.supplies .chosen>i{background:#891709;color:#ffedc8;border-radius:4px;padding:5px}
+.hand .rank{position:absolute;left:0;top:0;display:grid;place-items:center;border-radius:50%;width:27px;height:27px;font-size:18px;font-weight:bold;color:#ffe7a0;background:#93190b;border:2px solid #ffe07d;box-shadow:0 2px 4px #220a04}
+.duel .damage.instant{animation-duration:.39s;animation-delay:0s}
+@media(max-height:750px){
+ .news{min-height:34px}.news .restore{min-height:38px}.coach{min-height:40px;padding:5px 10px;font-size:14px}
+ .lessonRail{height:32px}.supplies .offer{padding-block:5px}.supplies .offer span:not(.card){font-size:13px}
+ .supplies .supplyList{gap:4px}.first{padding-bottom:1px}
+}
+@media(prefers-reduced-motion:no-preference){
+ button{transition:scale .09s ease-out,filter .12s}
+ button:active:not(:disabled){scale:.955;filter:brightness(1.24)}
+ .veil article{animation:arrive .16s ease-out}
+ #app[data-effect="roll"] .die{animation:toss .29s cubic-bezier(.18,.85,.28,1.14)}
+ #app[data-effect="tear"] .four button{animation:arrive .21s ease-out backwards}
+ #app[data-effect="tear"] .four button:nth-child(2){animation-delay:.045s}
+ #app[data-effect="tear"] .four button:nth-child(3){animation-delay:.09s}
+ #app[data-effect="tear"] .four button:nth-child(4){animation-delay:.135s}
+ #app:is([data-effect="station"],[data-effect="relocate"],[data-effect="flag"]) .here b,
+ #app[data-effect="ai"] .foe,#app[data-effect="preview"] .hand .rank,
+ #app[data-effect="choose"] .chosen,#app[data-effect="pick"] .maincard .card{animation:stamp .23s ease-out}
+ #app:is([data-effect="preview"],[data-effect="unpick"],[data-effect="clear"],[data-effect="play"]) .forecast,
+ #app[data-effect="undo"] article,#app[data-effect="ai"] .coach{animation:glow .22s ease-out}
+ @keyframes arrive{from{opacity:.35;translate:0 9px}to{opacity:1;translate:0 0}}
+ @keyframes toss{from{transform:rotate(-58deg) scale(.74)}75%{transform:rotate(6deg) scale(1.04)}to{transform:none}}
+ @keyframes stamp{0%{scale:.90}65%{scale:1.02}100%{scale:1}}
+ @keyframes glow{from{filter:brightness(1.26)}to{filter:brightness(1)}}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}}

@@ -9,6 +9,7 @@ const known=id=>typeof id==='string'&&Object.hasOwn(DB,id);
 const pages=['detail','log','deck','atlas','hand','tile','help','order','estate','inventory','replaceConfirm'];
 function verify(s){
  assert(s.v===1&&phases.includes(s.phase)&&integer(s.seed,0,4294967295)&&integer(s.turn,1)&&integer(s.batch,1,3));
+ assert(s.lessons===undefined||s.lessons===1);
  assert(Array.isArray(s.nodes)&&s.nodes.length===22);
  const p=s.player,e=s.enemy;
  for(const x of [p,e]){
@@ -61,6 +62,11 @@ function verify(s){
   assert(b.id===(b.defend?e.pos:p.pos)&&s.nodes[b.id].owner===(b.defend?'player':'enemy'));
   assert(integer(b.round,1)&&integer(b.energy,0,3)&&integer(b.hp,1,b.max)&&integer(b.start,1,b.max)&&integer(b.pick,-1,p.hand.length-1));
   for(const k of ['armor','fee','block','vuln','weak','played'])assert(integer(b[k]));
+  if(b.line!==undefined){
+   assert(Array.isArray(b.line)&&b.line.length>=2&&b.line.length<=3&&new Set(b.line).size===b.line.length);
+   assert(b.line.every(i=>integer(i,0,p.hand.length-1))&&b.line[b.line.length-1]===b.pick);
+   assert(b.line.reduce((n,i)=>n+DB[p.master[p.hand[i]]].cost,0)<=b.energy)
+  }
   assert((!b.last||known(b.last))&&typeof b.info==='string')
  }else assert(!s.battle);
  return s

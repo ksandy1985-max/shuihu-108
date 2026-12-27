@@ -40,7 +40,7 @@ function side(silver){return {silver,pos:0,jiama:RULES.initialHorse,gate1:false,
 function begin(heroId,seed){
  state={v:1,seed,turn:1,phase:'ready',player:side(RULES.cash),enemy:side(RULES.enemyCash),batch:1,
   nodes:BOARD_TEMPLATE.map(t=>({...t,owner:null,level:0,garrisonId:null,garrisonName:'',hp:0,maxHp:0,armor:0})),
-  log:[],seen:[],guide:null,skip:false,pack:null,battle:null,die:0,steps:0,route:[],path:[],tactic:false,
+  lessons:1,log:[],seen:[],guide:null,skip:false,pack:null,battle:null,die:0,steps:0,route:[],path:[],tactic:false,
   move:null,notice:null,winner:null,lap:null};
  RULES.seed.forEach(([id,l])=>seedEnemyGarrison(id,l,'禁军统领'));
  let main=DB[heroId],mates=shuffle(heroes.filter(h=>h.batch===1&&h.id!==heroId).map(h=>h.id)).slice(0,6);
@@ -50,7 +50,12 @@ function begin(heroId,seed){
  log(main.name+'携十二张牌出征，先占山头再连寨。');
  guide('start')
 }
+// New journeys use inline guidance. Older saves keep their pending tip and full controls.
+function lesson(s=state){
+ return s?.lessons===1&&!s.skip&&!s.winner?Math.min(3,1+s.player.totalLaps):0
+}
 function guide(key){
+ if(state.lessons===1)return;
  if(state.skip||state.seen.includes(key)||state.guide)return;
  state.guide=key;state.seen.push(key)
 }
