@@ -1,5 +1,5 @@
 'use strict';
-let survey=false,returnTo=null,toastTimer=0,frameJob=0;
+let warned=false,survey=false,returnTo=null,toastTimer=0,frameJob=0;
 const toast=t=>{let el=document.querySelector('#toast');el.textContent=t;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.textContent='',1800)};
 app.addEventListener('error',ev=>{
  if(ev.target.tagName!=='IMG')return;
@@ -161,15 +161,20 @@ function dispatch(action){
  cancelAnimationFrame(frameJob);
  switch(op){
   case 'pick':selected=arg;break;
-  case 'new':if(read())modal='confirmNew';else start();break;
+  case 'new':if(read()||recovery().data)modal='confirmNew';else start();break;
   case 'begin':start();break;
-  case 'continue':state=restore()||restore('backup')||restore('manual');break;
+  case 'continue':{
+   const resume=recovery();state=resume.data;modal=null;
+   if(!state){render();toast('存档已损坏，请导入存档码');return}
+   if(resume.from)toast('已恢复'+resume.from+' · 第'+state.turn+'回');
+   break
+  }
   case 'restart':case 'help':case 'log':case 'order':case 'estate':case 'inventory':case 'hand':case 'deck':case 'atlas':modal=op;break;
   case 'detail':returnTo=modal;focusId=arg;modal='detail';break;
   case 'tile':modal='tile';focusId=i;break;
   case 'home':state=null;modal=null;survey=false;break;
   case 'save':modal='save';noticeText='';break;
-  case 'manual':save('manual');noticeText=volatile?'仅本页留存，请复制存档码。':'手动存档已更新。';break;
+  case 'manual':noticeText=save('manual')?'手动存档已更新。':'仅本页留存，请复制存档码。';break;
   case 'copy':{
    let box=document.querySelector('#code');box.focus();box.select();
    try{if(document.execCommand('copy')){toast('存档码已复制');return}}catch{}
@@ -251,7 +256,9 @@ function dispatch(action){
   }else if(!['save','manual','load','import'].includes(op)){
    state.ui=pages.includes(modal)?{page:modal,id:focusId,back:returnTo}:null
   }
-  unlock();save()
+  unlock();save();
+  if(volatile&&!warned)toast('存储受限，请点存档复制存档码');
+  warned=volatile
  }
  if(played&&animateLine(played,s.battle))return;
  render();

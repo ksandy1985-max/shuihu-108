@@ -34,7 +34,7 @@ function card(id,cls='',match=false){
 function picker(){
  const all=heroes.filter(h=>h.batch===1||PILOTS.includes(h)).sort((a,b)=>(b.id==='linchong'?-1:a.id==='linchong'?1:0));
  const i=all.findIndex(h=>h.id===selected),h=all[i],left=all[(i+all.length-1)%all.length],right=all[(i+1)%all.length];
- const saved=restore()||restore('backup')||restore('manual');
+ const {data:saved,from}=recovery();
  return '<section class="home"><div class="minihead">'+btn('help','玩法')+'<span>十八好汉　·　长局</span>'+btn('save','存档')+'</div>'+
  '<header>水浒卡<span>梁 山 干 脆 面</span></header>'+
  '<div class="gallery">'+btn('pick:'+left.id,card(left.id),'side left')+btn('detail:'+selected,card(selected),'maincard')+btn('pick:'+right.id,card(right.id),'side right')+'</div>'+
@@ -42,7 +42,7 @@ function picker(){
  '<div class="lineup">'+PILOTS.map(a=>btn('pick:'+a.id,a.name,a.id===selected?'chosen':'')).join('')+'</div>'+
  '<div class="aim">携 520 两与 12 张牌，占山连寨，满 2800 声望回厅</div>'+
  red('new','选定'+h.name+' · 出征')+
- (saved?btn('continue','继续'+DB[saved.player.heroId].name+' · 第 '+saved.turn+' 回合'+(saved.winner?'（已结算）':'') ,'resume'):'<div class="footnote">点左右换将　·　点整卡看寨主技　·　自动存档</div>')+
+ (saved?btn('continue',(from?'恢复'+from+' · ':'继续')+DB[saved.player.heroId].name+' · 第 '+saved.turn+' 回合'+(saved.winner?'（已结算）':'') ,'resume'):read()?'<div class="footnote">存档受损 · 请点存档导入存档码</div>':'<div class="footnote">点左右换将　·　点整卡看寨主技　·　自动存档</div>')+
  '</section>'
 }
 function topBar(title){
@@ -242,11 +242,12 @@ function listCards(ids,mode){
 }
 function slotTitle(s){return DB[s.player.heroId].name+' · 第'+s.turn+'回 · '+(s.winner?'已结算':s.battle?'战斗中':s.pack?'开包中':'巡山中')}
 function savePanel(){
- let auto=restore(),manual=restore('manual'),backup=restore('backup');
- return panel('梁山军情匣','<p>'+(volatile?'浏览器限制储存，请导出存档码。':auto?'自动 · '+slotTitle(auto):read()?'自动档损坏，请选备份或导入。':'尚无自动存档')+'</p>'+
+ let {data:auto,from}=recovery(),manual=restore('manual'),backup=restore('backup');
+ return panel('梁山军情匣','<p>'+(volatile?'本页存储受限，请复制存档码。':from?(from==='中断进度'?'检测到写入中断':'自动档异常')+'，可恢复'+from+'。':auto?'自动 · '+slotTitle(auto):read()?'自动档损坏，请选备份或导入。':'尚无自动存档')+'</p>'+
+ (!state&&from?btn('continue','恢复'+from+' · '+slotTitle(auto),'wide jade'):'')+
  (state?row(red('manual','手动存档'),btn('restart','重开')):'')+
- (manual?btn('load:manual','读取手动 · '+slotTitle(manual),'wide'):'')+
- (backup?btn('load:backup','上次备份 · '+slotTitle(backup),'wide'):'')+
+ (manual&&(state||from!=='手动档')?btn('load:manual','读取手动 · '+slotTitle(manual),'wide'):'')+
+ (backup&&(state||from!=='上次备份')?btn('load:backup','上次备份 · '+slotTitle(backup),'wide'):'')+
  '<p>跨设备续玩 · 复制整段或粘贴存档码</p><textarea id="code" aria-label="离线存档码" spellcheck="false">'+(state?encode(state):auto?encode(auto):'')+'</textarea>'+
  row(btn('copy','复制'),btn('import','导入','jade'))+'<p id="feedback">'+noticeText+'</p>',back())
 }
