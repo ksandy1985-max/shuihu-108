@@ -178,6 +178,7 @@ function animateLine(steps,before){
 }
 function dispatch(action){
  if(movie){if(action==='fast')stopMovie();return}
+ if(typeof LiangshanHub!=='undefined'&&LiangshanHub.handle(action))return;
  let [op,arg]=action.split(':'),i=Number(arg),s=state,played=null,p=s?.player;
  const prior=s&&Object.hasOwn(reversible,op)?encode(s):null;
  const scroll=op==='unpick'||op==='clear'||op==='preview'?app.querySelector('.hand')?.scrollLeft:0;
@@ -280,6 +281,7 @@ function dispatch(action){
    state.ui=pages.includes(modal)?{page:modal,id:focusId,back:returnTo}:null
   }
   unlock();save();
+  if(state.winner==='player'&&typeof LiangshanHub!=='undefined')LiangshanHub.record(state)
   if(volatile&&!warned)toast('存储受限，请点存档复制存档码');
   warned=volatile
  }

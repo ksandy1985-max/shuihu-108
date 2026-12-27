@@ -163,3 +163,20 @@ textarea{width:97%;height:90px;font:13px/1.2 monospace;border:1px solid #9a6839;
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 .castRays{position:absolute;left:.96%;top:0;width:66.954%;height:100%;fill:none;stroke:#fff1b9;stroke-width:7;stroke-linecap:round;animation:castRays .16s ease-out both}
 @keyframes castRays{from{opacity:1}to{opacity:0}}
+/* Leaderboard and manual backup share the existing scrollable paper dialog. */
+.home .lobby{display:grid;grid-template-columns:.85fr 1.1fr 1.1fr 1.25fr;gap:5px}
+.home .lobby button{min-width:0;font-size:clamp(13px,3.85cqw,16px)}
+.hub .scroll{padding:0 4px 9px}
+.hub .hubState{margin:0 0 10px;border-block:1px solid #97623a66;background:#a7692810;color:#7a301d;padding:6px;font-size:14px}
+.hub .hubSub{font-size:14px;line-height:1.65}
+.emptyRank{padding:20px 0 14px;border-top:1px solid #90683d55}
+.emptyRank b{font:normal 26px var(--call);color:var(--red)}
+.emptyRank p{font-size:14px}
+.cloudSlot,.rankWin{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:10px 4px;font-size:14px;border-bottom:1px solid #90683d55}
+.cloudSlot b,.rankWin strong,.hubScores strong{color:var(--red)}
+.hubScores{display:block;list-style:none;margin:6px 0 0;padding:0;text-align:left;font-size:14px;font-variant-numeric:tabular-nums}
+.hubScores li{display:grid;grid-template-columns:34px 1fr auto;align-items:center;padding:8px 3px;border-top:1px solid #90683d55}
+.hubScores i{font:700 16px var(--book);text-align:center;color:#69412e}
+.hubScores li:first-child{background:#ac621018;color:#8b2912}
+.hubScores strong{font-size:19px;padding-right:4px;white-space:nowrap}
+.hubScores small{display:block;letter-spacing:.03em;overflow-wrap:anywhere;color:#6f5236}

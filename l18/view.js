@@ -35,7 +35,7 @@ function picker(){
  const all=heroes.filter(h=>h.batch===1||PILOTS.includes(h)).sort((a,b)=>(b.id==='linchong'?-1:a.id==='linchong'?1:0));
  const i=all.findIndex(h=>h.id===selected),h=all[i],left=all[(i+all.length-1)%all.length],right=all[(i+1)%all.length];
  const {data:saved,from}=recovery();
- return '<section class="home"><div class="minihead">'+btn('help','玩法')+'<span>十八好汉　·　长局</span>'+btn('save','存档')+'</div>'+
+ return '<section class="home"><nav class="minihead lobby" aria-label="十八好汉长局">'+btn('help','玩法')+btn('rankings','排行榜')+btn('cloud','云存档')+btn('save','本机存档')+'</nav>'+
  '<header>水浒卡<span>梁 山 干 脆 面</span></header>'+
  '<div class="gallery">'+btn('pick:'+left.id,card(left.id),'side left')+btn('detail:'+selected,card(selected),'maincard')+btn('pick:'+right.id,card(right.id),'side right')+'</div>'+
  '<div class="biog"><h2>'+h.title+' · '+h.name+'</h2><b>'+h.skill+'　'+h.cost+'费 · '+h.desc+'</b><p>'+terrainLabel(h)+'　气血 '+h.maxHp+'　建寨 '+h.build+' 两</p></div>'+
@@ -235,7 +235,7 @@ function bag(){
 function over(){
  let won=state.winner==='player',x=computeTotalPrestige('player');
  return '<section class="end">'+topBar('第 '+state.turn+' 回 · '+P().totalLaps+' 圈')+'<h1>'+(won?'聚义梁山':'兵败梁山')+'</h1>'+card(P().heroId)+
- '<div class="biog"><h2>'+(won?'你先回到聚义厅':'高俅率先回厅')+'</h2><p>我方 '+x.total+' 声望 · 高俅 '+score('enemy')+' 声望</p><p>现银 '+x.cash+' 两　山寨 '+x.landSum+'　牌组 '+P().master.length+' 张</p></div>'+row(btn('log','回看军报'),red('restart','再战一局'))+'</section>'
+ '<div class="biog"><h2>'+(won?'你先回到聚义厅':'高俅率先回厅')+'</h2><p>我方 '+x.total+' 声望 · 高俅 '+score('enemy')+' 声望</p><p>现银 '+x.cash+' 两　山寨 '+x.landSum+'　牌组 '+P().master.length+' 张</p></div>'+row(btn('log','军报'),btn('rankings','排行榜','jade'),red('restart','再战一局'))+'</section>'
 }
 function listCards(ids,mode){
  return '<div class="listcards">'+ids.map((id,i)=>btn('detail:'+id,card(id)+'<sub>'+(mode==='atlas'?(P().album.includes(id)?'已收录':DB[id].batch<=state.batch?'可招募':'第'+DB[id].batch+'批'):DB[id].name)+'</sub>')).join('')+'</div>'
@@ -248,12 +248,14 @@ function savePanel(){
  (state?row(red('manual','手动存档'),btn('restart','重开')):'')+
  (manual&&(state||from!=='手动档')?btn('load:manual','读取手动 · '+slotTitle(manual),'wide'):'')+
  (backup&&(state||from!=='上次备份')?btn('load:backup','上次备份 · '+slotTitle(backup),'wide'):'')+
+ row(btn('rankings','排行榜'),btn('cloud','云存档','jade'))+
  '<p>跨设备续玩 · 复制整段或粘贴存档码</p><textarea id="code" aria-label="离线存档码" spellcheck="false">'+(state?encode(state):auto?encode(auto):'')+'</textarea>'+
  row(btn('copy','复制'),btn('import','导入','jade'))+'<p id="feedback">'+noticeText+'</p>',back())
 }
 function overlay(){
  let p=state?.player;
  switch(modal){
+  case 'rankings':case 'cloud':return LiangshanHub.view(modal);
   case 'save':return savePanel();
   case 'confirmLoad':return panel('确认读档','<p>'+slotTitle(loadData)+'</p><p>将替换当前自动档，手动档仍保留。</p>',row(btn('save','取消'),red('accept','确认读档')));
   case 'confirmNew':return panel('确认出征','<p>将覆盖自动存档，手动档仍保留。</p>',row(btn('close','取消'),red('begin','另起一局')));

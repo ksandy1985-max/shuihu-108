@@ -65,22 +65,22 @@ const BOARD_TEMPLATE = [
       { id: 20, name: "半山脆面", kind: "noodle", x: 142, y: 304, next: [21] },
       { id: 21, name: "鸭嘴滩",   kind: "land",   terrain: "water",  x: 248, y: 304, next: [14] }
     ];
-function getChainCount(owner, terrain) {
+function getChainCount(owner, terrain, game=state) {
       if (!owner || !terrain) return 0;
-      return state.nodes.filter((n) => n.kind === "land" && n.owner === owner && n.level >= 1 && n.terrain === terrain).length;
+      return game.nodes.filter((n) => n.kind === "land" && n.owner === owner && n.level >= 1 && n.terrain === terrain).length;
     }
-    function getChainMultiplier(owner, terrain) {
-      const cnt = getChainCount(owner, terrain);
+    function getChainMultiplier(owner, terrain, game=state) {
+      const cnt = getChainCount(owner, terrain, game);
       if (cnt <= 1) return 1.0;
       if (cnt === 2) return 1.3;
       if (cnt === 3) return 1.6;
       return 2.0;
     }
-    function getTileValuation(node) {
+    function getTileValuation(node, game=state) {
       if (node.kind !== "land" || !node.owner || node.level <= 0) return 0;
       let base = LEVEL_BASE_VAL[node.level] || 0;
       if (node.terrain === "fort") base = Math.round(base * 1.25);
-      return Math.round(base * getChainMultiplier(node.owner, node.terrain));
+      return Math.round(base * getChainMultiplier(node.owner, node.terrain, game));
     }
     function getTileToll(node) {
       if (node.kind !== "land" || !node.owner) return 0;
@@ -89,11 +89,11 @@ function getChainCount(owner, terrain) {
       if (node.terrain === "fort") base = Math.round(base * 1.2);
       return Math.round(base * getChainMultiplier(node.owner, node.terrain));
     }
-    function computeTotalPrestige(who) {
-      const cash = who === "player" ? state.player.silver : state.enemy.silver;
-      const landSum = state.nodes
+    function computeTotalPrestige(who, game=state) {
+      const cash = who === "player" ? game.player.silver : game.enemy.silver;
+      const landSum = game.nodes
         .filter((n) => n.kind === "land" && n.owner === who)
-        .reduce((acc, n) => acc + getTileValuation(n), 0);
+        .reduce((acc, n) => acc + getTileValuation(n, game), 0);
       return { cash, landSum, total: cash + landSum };
     }
 function calcGarrisonStatsV31(heroId, terrain, level) {
