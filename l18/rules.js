@@ -130,10 +130,17 @@ function calcGarrisonStatsV31(heroId, terrain, level) {
       n.level = lv;
       n.garrisonId = "gaoqiu_guard";
       n.garrisonName = guardName;
-      n.maxHp = 36 + (lv - 1) * 14 + (n.terrain === "fort" ? 4 : 0);
+      // Only newly posted official troops on the northern pass get the outer-route bonus.
+      // Store the adjusted moves on the node, so a resumed fight keeps its original preview.
+      const reinforced = RULES.northForts.includes(tileId);
+      n.maxHp = 36 + (lv - 1) * 14 + (n.terrain === "fort" ? 4 : 0)
+        + (reinforced ? RULES.northHp : 0);
       n.hp = n.maxHp;
       n.armor = lv === 2 ? 6 : (lv === 3 ? 12 : 0);
-      n.moves = rot.moves;
+      n.moves = reinforced ? rot.moves.map(m => ({
+        ...m, dmg: m.dmg + RULES.northAttack,
+        label: m.label.replace(/ \d+$/, ' ' + (m.dmg + RULES.northAttack))
+      })) : rot.moves;
       n.chieftainTrait = rot.chieftainTrait;
     }
 function simulatePath(startId, steps, preferInner) {
@@ -148,10 +155,11 @@ function simulatePath(startId, steps, preferInner) {
     }
 
 const RULES = {
-  cash:520, enemyCash:360, seed:[[6,1],[8,2],[21,1]], baseBuild:85, enemyReserve:70,
+  cash:520, enemyCash:420, seed:[[6,1],[8,2],[21,1]], baseBuild:85, enemyReserve:70,
   gates:[900,1800], commission:[15,25], shop:40, song:60, initialHorse:1,
   lapHeal:[12,20], eastHeal:8, northHorse:1, outerHorse:1, defeatHeal:0.45,
   defenseHp:44, defenseArmor:6, autoDamage:40, autoAttrition:12,
-  foodRate:.22, foodMin:40, raidRate:.30, minFee:15, refillUnlock:1, redrawUnlock:2
+  northForts:[6,8,12], northHp:36, northAttack:12,
+  foodRate:.08, foodMin:20, raidRate:.30, minFee:15, refillUnlock:1, redrawUnlock:2
 };
 const T = {forest:'林',market:'坊',fort:'关',water:'水'};

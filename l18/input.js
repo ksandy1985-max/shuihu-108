@@ -35,15 +35,25 @@ function prepare(h,defend){
 }
 // Horizontal corrections in 1536px source space, never scale either sprite.
 function stance(h,pose){
+ const offset=ART_INDEX[h.id]?.shift?.[pose];
+ if(offset!==undefined)return offset;
  if(h.id==='likui')return pose===740?-142:pose===500?-75:pose>=650?-100:-80;
  if(h.id==='luzhishen')return pose===740?-143:pose===500?-115:-120;
  if(h.id==='chenda')return pose===740?-49:pose===920?-94:-127;
  return 0
 }
-function poseAt(h,t){
+function poseAt(h,t,interval=0,prior=-1){
  let pose=0,guard=0,arrow=null;
  for(const [tick] of h.action)if(t>=tick)pose=tick;else break;
  for(const tick of guardTicks)if(t>=tick)guard=tick;
+ // Reserve the last two refreshes before the second hit for short wind-ups.
+ // At 15 Hz this opens the turn at 606.67 ms. Never predict a hit or step back.
+ const windup=ART_INDEX[h.id]?.windup;
+ if(windup&&t>=580&&t<740){
+  const [turn,drive]=windup,step=Math.min(1000/15,Math.max(0,interval));
+  if(t>=740-step||prior===drive)pose=drive;
+  else if(pose!==drive&&(t>=740-2*step||prior===turn))pose=turn
+ }
  const impact=t>=500&&t<580?1:t>=740&&t<820?2:0;
  // Drawn bow has an arrow baked in. Only launch alongside the empty-string pose.
  if(h.id==='huarong'){
@@ -67,6 +77,17 @@ function stopMovie(){
  if(!movie)return;
  cancelAnimationFrame(frameJob);clearTimeout(movie.timer);movie=null;
  render()
+}
+// Emit from the tips of the actual casting frame. One spark and one resolution per hit.
+function castRays(layer,h,pose,hit,x,y){
+ const tips=ART_INDEX[h.id]?.emitters?.[hit-1];
+ if(!tips)return;
+ const paths=tips.map(([sx,sy])=>{
+  sx+=stance(h,pose);
+  const bend=sy>y?44:-22;
+  return 'M'+sx+' '+sy+' Q'+((sx+x)/2+bend)+' '+((sy+y)/2-20)+' '+x+' '+y
+ });
+ layer.insertAdjacentHTML('beforeend','<svg class="castRays" aria-hidden="true" viewBox="0 0 1536 1024"><path d="'+paths.join(' ')+'"/></svg>')
 }
 function animateLine(steps,before){
  const duel=app.querySelector('.duel');
@@ -95,7 +116,7 @@ function animateLine(steps,before){
   app.querySelector('.self b').textContent=before.energy-steps.slice(0,i).reduce((sum,x)=>sum+x.h.cost,0)+'/3';
   caption.textContent=h.name+' · '+h.skill+'　'+i+' / '+steps.length;
   const length=isActor?1060:460;
-  let start,prior=-1,prevGuard=-1,cues=0,shown=false;
+  let start,lastElapsed=0,prior=-1,prevGuard=-1,cues=0,shown=false;
   const arrow=h.projectile?new Image():null;
   if(arrow){arrow.src=h.projectile;arrow.className='shotArrow';arrow.hidden=true;layer.append(arrow)}
   const el=actor.querySelector('img#actor');
@@ -105,7 +126,8 @@ function animateLine(steps,before){
    if(movie!==token)return;
    if(start===undefined)start=now;
    const elapsed=now-start,t=isActor?sampleTime(elapsed,cues):elapsed;
-   const frame=isActor?poseAt(h,t):{impact:t>=90&&t<200?1:0,recoil:0};
+   const frame=isActor?poseAt(h,t,elapsed-lastElapsed,prior):{impact:t>=90&&t<200?1:0,recoil:0};
+   lastElapsed=elapsed;
    const {pose,impact,arrow:flight}=frame;
    if(el&&prior!==pose){
     prior=pose;el.src=art.get(pose);
@@ -126,7 +148,8 @@ function animateLine(steps,before){
    if(impact>cues){
     cues=impact;
     if(h.id==='wuyong')layer.insertAdjacentHTML('beforeend','<i class="fanTrail"></i>');
-    const [x,y]=({wusong:[[1374,297],[1380,237]],likui:[[1352,329],[1299,348]],luzhishen:[[1334,559],[1303,523]],chenda:[[1316,466],[1378,224]],wuyong:[[1352,319],[1320,305]],huarong:[[1347,339],[1299,349]]})[h.id]?.[impact-1]||[1330,426];
+    const [x,y]=ART_INDEX[h.id]?.impacts?.[impact-1]||({wusong:[[1374,297],[1380,237]],likui:[[1352,329],[1299,348]],luzhishen:[[1334,559],[1303,523]],chenda:[[1316,466],[1378,224]],wuyong:[[1352,319],[1320,305]],huarong:[[1347,339],[1299,349]]})[h.id]?.[impact-1]||[1330,426];
+    castRays(layer,h,pose,impact,x,y);
     layer.insertAdjacentHTML('beforeend','<i class="spark" style="left:'+(.96+x*66.954/1536-2.5)+'%;top:'+(y/10.24-5.6)+'%"></i>');
     foe.classList.add('struck')
    }

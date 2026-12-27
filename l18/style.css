@@ -161,3 +161,5 @@ textarea{width:97%;height:90px;font:13px/1.2 monospace;border:1px solid #9a6839;
  @keyframes glow{from{filter:brightness(1.26)}to{filter:brightness(1)}}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
+.castRays{position:absolute;left:.96%;top:0;width:66.954%;height:100%;fill:none;stroke:#fff1b9;stroke-width:7;stroke-linecap:round;animation:castRays .16s ease-out both}
+@keyframes castRays{from{opacity:1}to{opacity:0}}

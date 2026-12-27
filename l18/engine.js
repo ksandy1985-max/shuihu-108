@@ -109,8 +109,8 @@ function tactic(i){
  const id=handCard(i).id;
  if(state.tactic||!items.includes(id))return;
  if(id==='jieliang'){
-  const cash=Math.max(RULES.foodMin,Math.round(E().silver*RULES.foodRate));
-  E().silver=Math.max(0,E().silver-cash);P().silver+=cash;log('截粮得银'+cash+'两。')
+  const cash=pay(E(),P(),Math.max(RULES.foodMin,Math.round(E().silver*RULES.foodRate)));
+  log('截粮得银'+cash+'两。')
  }else{
   const n=target();if(!n)return;
   n.hp=Math.max(1,Math.round(n.hp*(1-RULES.raidRate)));n.armor=0;log('夜袭'+n.name+'，破尽护甲，余血'+n.hp+'。')

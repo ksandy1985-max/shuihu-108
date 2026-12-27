@@ -4,7 +4,7 @@ const tips={
  start:['初上梁山','先掷骰，停在空山用手中好汉驻寨。现银加山寨估值就是声望，先满 2800 再回聚义厅。首圈后可遥升一寨。'],
  build:['立寨生财','好汉驻守后仍可抽出战斗。同一地脉的正式寨越多，估值与买路钱越高。草旗免费，估值为零。'],
  upgrade:['升寨固守','在自寨花银升至二级或三级，守军满血并增加护甲。完成首圈后每圈还能遥升一次。'],
- fork:['分水岭择路','北上过两关，首趟赏银 380 两并有金袋。走半山捷径少走六格，单关回厅领 220 两和红袋。'],
+ fork:['分水岭择路','北上有重兵把守，首趟赏银 380 两并有金袋。走半山捷径少走六格，单关回厅领 220 两和红袋。'],
  attack:['踩进敌寨','攻破山寨可免买路钱并夺地。战至一半也可撤兵，留下敌军残血，每圈首次砍血撤兵可折费。'],
  fight:['先看敌招，再出牌','每轮 3 豪气，按顺序点手牌预演，点撤一步或清空可重排。确认出牌后才扣费。同脉伤害加五成，破甲另加五成。结束回合敌方才会反击。'],
  defend:['连寨告急','可亲自出牌击退高俅，也能交给寨主自动据守。守住收买路钱，失守则丢寨。'],
@@ -161,7 +161,7 @@ function decision(){
  switch(s.phase){
   case 'dice':return panel('掷出 '+s.die+' 点','<div class="die">'+s.die+'</div><p>甲马 '+p.jiama+' 枚 · 增减一步耗一枚</p>'+
     [0,-1,1].filter(d=>s.die+d>0).map(d=>btn('go:'+d,(d?'甲马 '+(d>0?'+1':'−1'):'原步')+'　走 '+(s.die+d)+' 步 · '+destination(s.die+d),'wide '+(!d?'primary':''),!!d&&!p.jiama)).join(''),btn('survey','查看沙盘','wide'));
-  case 'fork':return panel('分水岭 · 余 '+s.steps+' 步',(lesson()===2?'<p class="cue">跑圈领赏 · 两路都回聚义厅</p>':'')+'<p>外环多领银，捷径少走六格。</p>'+red('outer','外环 · '+OUTER_LAP_REWARDS[Math.min(2,p.outerLaps)]+' 两 + 金袋')+'<p>经金沙滩关，落在'+N(simulatePath(5,s.steps,false).endId).name+'</p>'+btn('inner','捷径 · 220 两 + 红袋','wide jade')+'<p>经半山脆面，落在'+N(simulatePath(5,s.steps,true).endId).name+'</p>',btn('survey','查看沙盘','wide'));
+  case 'fork':return panel('分水岭 · 余 '+s.steps+' 步',(lesson()===2?'<p class="cue">跑圈领赏 · 两路都回聚义厅</p>':'')+'<p>外环重关难攻、赏银多。捷径少走六格。</p>'+red('outer','外环 · '+OUTER_LAP_REWARDS[Math.min(2,p.outerLaps)]+' 两 + 金袋')+'<p>经金沙滩关，落在'+N(simulatePath(5,s.steps,false).endId).name+'</p>'+btn('inner','捷径 · 220 两 + 红袋','wide jade')+'<p>经半山脆面，落在'+N(simulatePath(5,s.steps,true).endId).name+'</p>',btn('survey','查看沙盘','wide'));
   case 'land':return landing(n);
   case 'move':{const o=N(s.move.old);return panel('确认移防','<p>'+o.garrisonName+'从'+o.name+'移至'+n.name+'。</p><p>旧寨从 '+o.level+' 级降为草旗，估值 '+getTileValuation(o)+' 归零，连寨可能中断。</p>',row(btn('cancelMove','不移防'),red('relocate','确认移防')))}
   case 'drill':return panel('演武校场','<p>免费升一级，或补充一张牌。</p>'+upgradeList(true),red('drill',simplePack()?'挑一张牌':'撕开红袋'));
@@ -270,7 +270,7 @@ function overlay(){
   }
   // Fall through to the complete handbook when the tour is off.
   case 'manualGuide':return panel('巡山指引','<h3>满 2800 声望回聚义厅</h3><p>声望 = 现银 + 名下山寨估值。双方均需回厅，无回合上限。</p>'+
-   '<p>外圈 380 → 520 → 680 两封顶，内圈 220 两。北关得甲马，东关回血。寨息另算，途经脆面另领补给。</p><p>同脉 1 / 2 / 3 / 4 寨，估值和买路钱 ×1 / 1.3 / 1.6 / 2。草旗不算。</p><p>第二批 900 声望或 1 圈，第三批 1800 或 2 圈。</p>'+
+   '<p>外圈 380 → 520 → 680 两封顶，内圈 220 两。外环的独龙冈、祝家庄和曾头市官军有重兵，北关得甲马，东关回血。寨息另算，途经脆面另领补给。</p><p>同脉 1 / 2 / 3 / 4 寨，估值和买路钱 ×1 / 1.3 / 1.6 / 2。草旗不算。</p><p>第二批 900 声望或 1 圈，第三批 1800 或 2 圈。</p>'+
    Object.values(tips).map(([k,v])=>'<h3>'+k+'</h3><p>'+v+'</p>').join(''),row(state&&!state.winner?(lesson()?btn('help','回到指引'):btn('replay','开启引导')):'',red('close','知道了')));
   case 'detail':return panel('好汉与锦囊',card(focusId,'big')+detail(focusId),back());
   case 'deck':case 'atlas':case 'hand':return panel(({deck:'随身牌组',atlas:'好汉谱',hand:'当前手牌'})[modal],
@@ -281,7 +281,7 @@ function overlay(){
   case 'order':return panel('遥升军令',!p.order?'<p>首圈后每圈一次。'+(p.totalLaps?'本圈已用。':'尚未开放。')+'</p>':state.phase!=='ready'?'<p>请在掷骰前使用。</p>':'<p>付费遥升一座山寨，现银 '+p.silver+' 两。</p>'+(upgradeList(false)||'<p>暂无可升的正式寨。</p>'),back());
   case 'estate':return panel('梁山地契','<p>山寨估值 '+computeTotalPrestige('player').landSum+'　外圈 '+p.outerLaps+' 次</p>'+ (state.nodes.filter(n=>n.owner==='player').map(n=>'<h3>'+n.name+'</h3>'+nodeInfo(n)).join('')||'<p>还没有山寨，掷骰前进吧。</p>'),back());
   case 'inventory':return panel('阵前锦囊','<p>每回合掷骰前可用一张，战斗另计。</p>'+
-    (p.hand.map((_,i)=>{let h=handCard(i),t=target();return items.includes(h.id)?btn('item:'+i,card(h.id)+'<span>'+ (h.id==='jieliang'?'截粮 · 取高俅现银 22%，保底 40 两':t?'夜袭'+t.name+' · 烧 30% 血，碎全甲':'暂无敌寨')+'</span>','offer',state.tactic||state.phase!=='ready'||h.id==='yexi'&&!t):''}).join('')||'<p>手中没有截粮或夜袭，撕面时可以补充。</p>'),back());
+    (p.hand.map((_,i)=>{let h=handCard(i),t=target();return items.includes(h.id)?btn('item:'+i,card(h.id)+'<span>'+ (h.id==='jieliang'?'截粮 · 取现银 '+Math.round(RULES.foodRate*100)+'%，至少 '+RULES.foodMin+' 两，余银不足取尽':t?'夜袭'+t.name+' · 烧 30% 血，碎全甲':'暂无敌寨')+'</span>','offer',state.tactic||state.phase!=='ready'||h.id==='yexi'&&!t):''}).join('')||'<p>手中没有截粮或夜袭，撕面时可以补充。</p>'),back());
   default:return ''
  }
 }
